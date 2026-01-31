@@ -3,7 +3,19 @@ import prisma from '../../providers/prisma'
 import { WalletWithUsers } from '../../types/swap-types'
 
 export class PrismaWalletRepository {
+  private static instance: PrismaWalletRepository | null = null
+
   constructor() {}
+
+  /**
+   * Get singleton instance to reduce memory allocations
+   */
+  public static getInstance(): PrismaWalletRepository {
+    if (!PrismaWalletRepository.instance) {
+      PrismaWalletRepository.instance = new PrismaWalletRepository()
+    }
+    return PrismaWalletRepository.instance
+  }
 
   public async create(userId: string, walletAddress: string, walletName?: string) {
     try {

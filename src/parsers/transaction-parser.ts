@@ -5,15 +5,16 @@ import { FormatNumbers } from '../lib/format-numbers'
 import { NativeParserInterface, TransferParserInterface } from '../types/general-interfaces'
 import { RpcConnectionManager } from '../providers/solana'
 import { TokenMarketPrice } from '../markets/token-market-price'
+import { getSharedTokenUtils, getSharedTokenMarketPrice } from '../lib/shared-instances'
 
 export class TransactionParser {
   private tokenUtils: TokenUtils
   private tokenMarketPrice: TokenMarketPrice
-  private connection: Connection
+
   constructor(private transactionSignature: string) {
-    this.connection = RpcConnectionManager.getRandomConnection()
-    this.tokenUtils = new TokenUtils(this.connection)
-    this.tokenMarketPrice = new TokenMarketPrice(this.connection)
+    // Use shared instances to reduce memory allocations
+    this.tokenUtils = getSharedTokenUtils()
+    this.tokenMarketPrice = getSharedTokenMarketPrice()
     this.transactionSignature = this.transactionSignature
   }
 

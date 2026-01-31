@@ -9,8 +9,8 @@ export class SendTransactionMsgHandler {
   private prismaWalletRepository: PrismaWalletRepository
   constructor(private bot: TelegramBot) {
     this.bot = bot
-
-    this.prismaWalletRepository = new PrismaWalletRepository()
+    // Use singleton instance to reduce memory allocations
+    this.prismaWalletRepository = PrismaWalletRepository.getInstance()
   }
 
   public async sendTransactionMessage(message: NativeParserInterface, chatId: string) {

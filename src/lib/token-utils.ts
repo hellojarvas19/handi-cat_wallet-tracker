@@ -11,6 +11,7 @@ import dotenv from 'dotenv'
 import { RpcConnectionManager } from '../providers/solana'
 import { FormatNumbers } from './format-numbers'
 import { ParsedTokenInfo } from '../types/general-interfaces'
+import { tokenInfoCache, tokenMintCache } from './cache'
 
 dotenv.config()
 
@@ -18,11 +19,23 @@ export class TokenUtils {
   constructor(private connection: Connection) {
     this.connection = connection
   }
+
   public async getTokenMintAddress(tokenAddress: string) {
+    // Check cache first
+    const cached = tokenMintCache.get(tokenAddress)
+    if (cached) {
+      return cached
+    }
+
     try {
       const tokenPublicKey = new PublicKey(tokenAddress)
       const accountInfo = await getAccount(this.connection, tokenPublicKey)
-      return accountInfo.mint.toBase58()
+      const mintAddress = accountInfo.mint.toBase58()
+
+      // Cache the result
+      tokenMintCache.set(tokenAddress, mintAddress)
+
+      return mintAddress
     } catch (error) {
       console.log(`Error fetching mint address for token ${tokenAddress}:`, error)
       return null
@@ -99,6 +112,12 @@ export class TokenUtils {
   }
 
   public async getParsedTokenInfo(tokenMint: string): Promise<ParsedTokenInfo> {
+    // Check cache first
+    const cached = tokenInfoCache.get(tokenMint)
+    if (cached) {
+      return cached
+    }
+
     const mintPublicKey = new PublicKey(tokenMint)
     // const [tokenmetaPubkey, bump] = PublicKey.findProgramAddressSync([], mintPublicKey)
     const tokenmetaPubkey = await deprecated.Metadata.getPDA(mintPublicKey)
@@ -106,7 +125,9 @@ export class TokenUtils {
     const tokenContent = await Metadata.fromAccountAddress(this.connection, tokenmetaPubkey)
 
     const token = tokenContent.pretty()
-    //  console.log('TOKEN', token)
+
+    // Cache the result
+    tokenInfoCache.set(tokenMint, token)
 
     return token
   }

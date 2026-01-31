@@ -20,6 +20,10 @@ export class WatchTransaction extends EventEmitter {
   private rateLimit: RateLimit
 
   private prismaUserRepository: PrismaUserRepository
+
+  // Maximum number of wallet transaction entries to track
+  private static readonly MAX_WALLET_TRANSACTIONS = 5000
+
   constructor() {
     super()
 
@@ -29,7 +33,71 @@ export class WatchTransaction extends EventEmitter {
 
     this.rateLimit = new RateLimit(WalletPool.subscriptions)
 
-    this.prismaUserRepository = new PrismaUserRepository()
+    // Use singleton instance to reduce memory allocations
+    this.prismaUserRepository = PrismaUserRepository.getInstance()
+
+    // Set max listeners to prevent memory leak warnings
+    this.setMaxListeners(100)
+  }
+
+  /**
+   * Clean up wallet transaction tracking for a specific wallet
+   */
+  public cleanupWalletTracking(walletAddress: string): void {
+    this.walletTransactions.delete(walletAddress)
+    this.rateLimit.clearWalletTimeout(walletAddress)
+  }
+
+  /**
+   * Clean up all wallet transaction tracking
+   */
+  public cleanupAllWalletTracking(): void {
+    this.walletTransactions.clear()
+    this.rateLimit.clearAllTimeouts()
+  }
+
+  /**
+   * Clean up stale entries from walletTransactions
+   * Removes entries that are no longer being tracked
+   */
+  public cleanupStaleEntries(): number {
+    let cleaned = 0
+    const activeWallets = new Set(WalletPool.wallets.map((w) => w.address))
+
+    for (const [address] of this.walletTransactions) {
+      if (!activeWallets.has(address)) {
+        this.walletTransactions.delete(address)
+        cleaned++
+      }
+    }
+
+    // Also enforce max size limit
+    if (this.walletTransactions.size > WatchTransaction.MAX_WALLET_TRANSACTIONS) {
+      const entries = Array.from(this.walletTransactions.entries())
+      // Sort by startTime (oldest first)
+      entries.sort((a, b) => a[1].startTime - b[1].startTime)
+
+      const toRemove = entries.slice(0, entries.length - WatchTransaction.MAX_WALLET_TRANSACTIONS)
+      for (const [address] of toRemove) {
+        this.walletTransactions.delete(address)
+        cleaned++
+      }
+    }
+
+    if (cleaned > 0) {
+      console.log(`Cleaned up ${cleaned} stale wallet transaction entries`)
+    }
+
+    return cleaned
+  }
+
+  /**
+   * Get memory statistics
+   */
+  public getStats(): { walletTransactionsCount: number } {
+    return {
+      walletTransactionsCount: this.walletTransactions.size,
+    }
   }
 
   public async watchSocket(wallets: WalletWithUsers[]): Promise<void> {
