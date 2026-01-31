@@ -105,6 +105,8 @@ class Main {
     await this.cronJobs.monthlySubscriptionFee()
     await this.cronJobs.updateSolPrice()
     await this.cronJobs.sendRenewalReminder()
+    await this.cronJobs.periodicMemoryCleanup()
+    await this.cronJobs.refreshSharedInstancesCron()
 
     // setup
     await this.trackWallets.setupWalletWatcher({ event: 'initial' })

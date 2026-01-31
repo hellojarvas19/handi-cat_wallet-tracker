@@ -4,9 +4,21 @@ import { CreateUserGroupInterface, CreateUserInterface } from '../../types/gener
 import prisma from '../../providers/prisma'
 
 export class PrismaUserRepository {
+  private static instance: PrismaUserRepository | null = null
   private createWallet: CreateWallet
+
   constructor() {
     this.createWallet = new CreateWallet()
+  }
+
+  /**
+   * Get singleton instance to reduce memory allocations
+   */
+  public static getInstance(): PrismaUserRepository {
+    if (!PrismaUserRepository.instance) {
+      PrismaUserRepository.instance = new PrismaUserRepository()
+    }
+    return PrismaUserRepository.instance
   }
 
   public async create({ firstName, id, lastName, username }: CreateUserInterface) {

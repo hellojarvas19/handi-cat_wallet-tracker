@@ -9,12 +9,37 @@ import { MAX_5_MIN_TXS_ALLOWED, MAX_TPS_ALLOWED, MAX_TPS_FOR_BAN, WALLET_SLEEP_T
 import { PrismaWalletRepository } from '../repositories/prisma/wallet'
 import { BANNED_WALLETS } from '../constants/banned-wallets'
 import { RpcConnectionManager } from '../providers/solana'
+import { WalletPool } from '../config/wallet-pool'
 
 export class RateLimit {
   private prismaWalletRepository: PrismaWalletRepository
+  // Track active timeouts for cleanup
+  private activeTimeouts: Map<string, NodeJS.Timeout> = new Map()
 
   constructor(private subscriptions: Map<string, number>) {
-    this.prismaWalletRepository = new PrismaWalletRepository()
+    // Use singleton instance to reduce memory allocations
+    this.prismaWalletRepository = PrismaWalletRepository.getInstance()
+  }
+
+  /**
+   * Clear a specific timeout for a wallet
+   */
+  public clearWalletTimeout(walletAddress: string): void {
+    const timeout = this.activeTimeouts.get(walletAddress)
+    if (timeout) {
+      clearTimeout(timeout)
+      this.activeTimeouts.delete(walletAddress)
+    }
+  }
+
+  /**
+   * Clear all active timeouts
+   */
+  public clearAllTimeouts(): void {
+    for (const [address, timeout] of this.activeTimeouts) {
+      clearTimeout(timeout)
+    }
+    this.activeTimeouts.clear()
   }
 
   public async last5MinutesTxs(walletAddress: string) {
@@ -48,28 +73,20 @@ export class RateLimit {
       console.log(`TPS for wallet ${wallet.address}: ${tps.toFixed(2)}`)
 
       if (tps >= MAX_TPS_FOR_BAN) {
+        // Use WalletPool methods for banned wallets
+        WalletPool.banWallet(wallet.address)
         excludedWallets.set(wallet.address, true)
-        // const subscriptionId = this.subscriptions.get(wallet.address)
-        // if (subscriptionId) {
-        //   await this.connection.removeOnLogsListener(subscriptionId)
-        //   this.subscriptions.delete(wallet.address)
-        // }
         console.log(`Wallet ${wallet.address} has been banned.`)
         BANNED_WALLETS.add(wallet.address)
         for (const user of wallet.userWallets) {
           this.prismaWalletRepository.pauseUserWalletSpam(wallet.id, 'BANNED') // update database
           bot.sendMessage(user.userId, RateLimitMessages.walletWasBanned(wallet.address), { parse_mode: 'HTML' })
         }
-
-        // return true
       }
 
       if (tps >= MAX_TPS_ALLOWED) {
+        WalletPool.banWallet(wallet.address)
         excludedWallets.set(wallet.address, true)
-        // const subscriptionId = this.subscriptions.get(wallet.address)
-        // if (subscriptionId) {
-        //   logConnection.removeOnLogsListener(subscriptionId)
-        // }
         console.log(`Wallet ${wallet.address} excluded for 2 hours due to high TPS.`)
 
         for (const user of wallet.userWallets) {
@@ -77,7 +94,15 @@ export class RateLimit {
           bot.sendMessage(user.userId, RateLimitMessages.walletWasPaused(wallet.address), { parse_mode: 'HTML' })
         }
 
-        setTimeout(async () => {
+        // Clear any existing timeout for this wallet
+        this.clearWalletTimeout(wallet.address)
+
+        // Track the timeout for proper cleanup
+        const timeoutId = setTimeout(async () => {
+          // Remove from tracking
+          this.activeTimeouts.delete(wallet.address)
+
+          WalletPool.unbanWallet(wallet.address)
           excludedWallets.delete(wallet.address)
 
           for (const user of wallet.userWallets) {
@@ -90,6 +115,9 @@ export class RateLimit {
 
           console.log(`Wallet ${wallet.address} re-included after 2 hours.`)
         }, WALLET_SLEEP_TIME)
+
+        // Store timeout reference for cleanup
+        this.activeTimeouts.set(wallet.address, timeoutId)
 
         // Stop processing for this wallet
         return true

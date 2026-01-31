@@ -12,7 +12,8 @@ export class TrackWallets {
   private walletWatcher: WatchTransaction
 
   constructor() {
-    this.prismaWalletRepository = new PrismaWalletRepository()
+    // Use singleton instance to reduce memory allocations
+    this.prismaWalletRepository = PrismaWalletRepository.getInstance()
     this.walletWatcher = new WatchTransaction()
   }
 
@@ -37,6 +38,8 @@ export class TrackWallets {
           if (refetchedWallet.userWallets.length === 0) {
             // Remove the wallet completely if no userWallets remain
             WalletPool.wallets.splice(existingWalletIndex, 1)
+            // Clean up wallet transaction tracking memory
+            this.walletWatcher.cleanupWalletTracking(refetchedWallet.address)
           } else {
             // Update the wallet with the new userWallets if users remain
             WalletPool.wallets[existingWalletIndex] = refetchedWallet

@@ -9,6 +9,8 @@ import { bot } from '../providers/telegram'
 import { SubscriptionMessages } from '../bot/messages/subscription-messages'
 import dotenv from 'dotenv'
 import { WalletPool } from '../config/wallet-pool'
+import { tokenInfoCache, tokenMintCache, tokenBalanceCache } from './cache'
+import { refreshSharedInstances } from './shared-instances'
 
 dotenv.config()
 
@@ -22,7 +24,8 @@ export class CronJobs {
   private static lastFetched: number = 0
   private static readonly refreshInterval: number = 5 * 60 * 1000 // 5 minutes
   constructor() {
-    this.prismaUserRepository = new PrismaUserRepository()
+    // Use singleton instance to reduce memory allocations
+    this.prismaUserRepository = PrismaUserRepository.getInstance()
     this.payments = new Payments()
     this.walletWatcher = new WatchTransaction()
     this.trackWallets = new TrackWallets()
@@ -153,5 +156,67 @@ export class CronJobs {
 
   static getSolPrice() {
     return this.cachedPrice
+  }
+
+  /**
+   * Periodic memory cleanup cron job
+   * Runs every 30 minutes to clean up expired caches and memory
+   */
+  public async periodicMemoryCleanup(): Promise<void> {
+    cron.schedule('*/30 * * * *', async () => {
+      console.log('Running periodic memory cleanup...')
+
+      try {
+        // Clean up token caches
+        const tokenInfoCleaned = tokenInfoCache.cleanup()
+        const tokenMintCleaned = tokenMintCache.cleanup()
+        const tokenBalanceCleaned = tokenBalanceCache.cleanup()
+
+        // Clean up banned wallets
+        const bannedWalletsCleaned = WalletPool.cleanupBannedWallets()
+
+        // Clean up stale wallet transaction entries
+        const staleTxsCleaned = this.walletWatcher.cleanupStaleEntries()
+
+        console.log(`Memory cleanup completed:`)
+        console.log(`  - Token info cache: ${tokenInfoCleaned} entries removed`)
+        console.log(`  - Token mint cache: ${tokenMintCleaned} entries removed`)
+        console.log(`  - Token balance cache: ${tokenBalanceCleaned} entries removed`)
+        console.log(`  - Banned wallets: ${bannedWalletsCleaned} entries removed`)
+        console.log(`  - Stale transactions: ${staleTxsCleaned} entries removed`)
+
+        // Log current memory stats
+        const memUsage = process.memoryUsage()
+        console.log(`Memory usage:`)
+        console.log(`  - Heap used: ${Math.round(memUsage.heapUsed / 1024 / 1024)}MB`)
+        console.log(`  - Heap total: ${Math.round(memUsage.heapTotal / 1024 / 1024)}MB`)
+        console.log(`  - RSS: ${Math.round(memUsage.rss / 1024 / 1024)}MB`)
+
+        // Log pool stats
+        const poolStats = WalletPool.getStats()
+        console.log(`Pool stats:`)
+        console.log(`  - Wallets: ${poolStats.walletsCount}`)
+        console.log(`  - Subscriptions: ${poolStats.subscriptionsCount}`)
+        console.log(`  - Banned wallets: ${poolStats.bannedWalletsCount}`)
+      } catch (error) {
+        console.error('Error during memory cleanup:', error)
+      }
+    })
+
+    console.log('Periodic memory cleanup cron job scheduled (every 30 minutes)')
+  }
+
+  /**
+   * Refresh shared instances when RPC connections are reset
+   * Runs every hour to prevent stale connections
+   */
+  public async refreshSharedInstancesCron(): Promise<void> {
+    cron.schedule('0 * * * *', async () => {
+      console.log('Refreshing shared utility instances...')
+      refreshSharedInstances()
+      console.log('Shared utility instances refreshed')
+    })
+
+    console.log('Shared instances refresh cron job scheduled (every hour)')
   }
 }
