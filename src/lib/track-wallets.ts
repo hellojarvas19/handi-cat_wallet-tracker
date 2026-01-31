@@ -32,6 +32,7 @@ export class TrackWallets {
             await RpcConnectionManager.logConnection.removeOnLogsListener(subscriptionId)
             // Delete the subscription from the map after listener removal
             WalletPool.subscriptions.delete(refetchedWallet.address)
+            this.walletWatcher.removeWallet(refetchedWallet.address)
           }
 
           if (refetchedWallet.userWallets.length === 0) {
@@ -59,6 +60,7 @@ export class TrackWallets {
 
           await RpcConnectionManager.logConnection.removeOnLogsListener(subscriptionId as number)
           WalletPool.subscriptions.delete(refetchedWallet.address)
+          this.walletWatcher.removeWallet(refetchedWallet.address)
         } else {
           WalletPool.wallets.push(refetchedWallet)
         }
@@ -75,6 +77,7 @@ export class TrackWallets {
         await RpcConnectionManager.logConnection.removeOnLogsListener(subscriptionId)
 
         WalletPool.subscriptions.delete(bannedWallet.address)
+        this.walletWatcher.removeWallet(bannedWallet.address)
         BANNED_WALLETS.add(bannedWallet.address)
         console.log(`Listener and subscription removed for wallet: ${bannedWallet.address}`)
       }
@@ -204,6 +207,7 @@ export class TrackWallets {
     for (const [wallet, subscriptionId] of WalletPool.subscriptions) {
       RpcConnectionManager.logConnection.removeOnLogsListener(subscriptionId)
       console.log(`Stopped watching transactions for wallet: ${wallet}`)
+      this.walletWatcher.removeWallet(wallet)
     }
     WalletPool.subscriptions.clear()
   }
@@ -223,6 +227,7 @@ export class TrackWallets {
       RpcConnectionManager.logConnection.removeOnLogsListener(subscriptionId)
       console.log(`Stopped watching transactions for wallet: ${walletAddress!.address}`)
       WalletPool.subscriptions.delete(walletAddress!.address)
+      this.walletWatcher.removeWallet(walletAddress!.address)
     } else {
       console.log(`No active subscription found for wallet: ${walletAddress}`)
     }

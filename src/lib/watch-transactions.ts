@@ -32,6 +32,13 @@ export class WatchTransaction extends EventEmitter {
     this.prismaUserRepository = new PrismaUserRepository()
   }
 
+  public removeWallet(walletAddress: string): void {
+    if (this.walletTransactions.has(walletAddress)) {
+      this.walletTransactions.delete(walletAddress)
+      console.log(`Removed wallet ${walletAddress} from transaction tracking`)
+    }
+  }
+
   public async watchSocket(wallets: WalletWithUsers[]): Promise<void> {
     try {
       for (const wallet of wallets) {
